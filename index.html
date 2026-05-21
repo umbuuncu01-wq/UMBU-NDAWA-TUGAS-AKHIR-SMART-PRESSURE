@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Smart Pressure Calibrator - Monitoring | Tugas Akhir</title>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+        
+        :root { --bg: #000; --text: #fff; --accent: #ffffff; --shadow-accent: #cccccc; --sidebar-bg: #1a1a2e; --sidebar-text: #fff; --overlay-bg: rgba(0,0,0,0.5); --marquee-bg: #ffffff; --marquee-text: #000000; }
+        body.light { --bg: #f5f5f5; --text: #000; --accent: #000000; --shadow-accent: #333333; --sidebar-bg: #ffffff; --sidebar-text: #333; --overlay-bg: rgba(0,0,0,0.3); --marquee-bg: #000000; --marquee-text: #ffffff; }
+        body { background: var(--bg); color: var(--text); display: flex; justify-content: flex-start; align-items: flex-start; padding: 10px; transition: 0.3s; min-height: 100%; margin: 0; overflow-y: auto; position: relative; }
+        .sidebar { position: fixed; top: 0; left: -280px; width: 280px; height: 100%; background: var(--sidebar-bg); color: var(--sidebar-text); z-index: 999; transition: left 0.3s ease; box-shadow: 2px 0 15px rgba(0,0,0,0.3); padding: 20px 0; display: flex; flex-direction: column; overflow-y: auto; }
+        .sidebar.show { left: 0; }
+        .wrapper { width: 100%; max-width: 480px; margin-left: auto; margin-right: auto; transition: margin-left 0.3s ease, max-width 0.3s ease; }
+        body.sidebar-open .wrapper { margin-left: 280px; max-width: calc(100% - 280px); }
+        @media (max-width: 768px) { body.sidebar-open .wrapper { margin-left: 0; max-width: 100%; } .sidebar.show { width: 100%; left: 0; } }
+        .wrapper.wide { max-width: 100%; margin-left: 0; }
+        body.sidebar-open .wrapper.wide { margin-left: 280px; max-width: calc(100% - 280px); }
+        
+        .marquee-container {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            width: 100%;
+            background: var(--marquee-bg);
+            overflow: hidden;
+            white-space: nowrap;
+            padding: 10px 0;
+            margin-bottom: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+        .marquee-text {
+            display: inline-block;
+            padding-left: 100%;
+            animation: marquee 15s linear infinite;
+            color: var(--marquee-text);
+            font-weight: bold;
+            font-size: 16px;
+            letter-spacing: 1px;
+        }
+        @keyframes marquee {
+            0% { transform: translate(0, 0); }
+            100% { transform: translate(-100%, 0); }
+        }
+        
+        .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--overlay-bg); z-index: 998; display: none; }
+        .overlay.show { display: block; }
+        .sidebar-header { padding: 20px; border-bottom: 1px solid rgba(128,128,128,0.3); text-align: center; }
+        .sidebar-header h3 { font-size: 18px; margin-bottom: 5px; }
+        .sidebar-header p { font-size: 12px; opacity: 0.7; }
+        .sidebar-section { padding: 15px 20px; border-bottom: 1px solid rgba(128,128,128,0.2); }
+        .sidebar-section h4 { font-size: 14px; margin-bottom: 12px; color: var(--accent); }
+        .theme-option { display: flex; align-items: center; padding: 10px 12px; margin: 8px 0; border-radius: 8px; cursor: pointer; transition: background 0.2s; background: rgba(128,128,128,0.1); }
+        .theme-option:hover { background: rgba(100,100,100,0.3); }
+        .theme-option.active { background: var(--accent); color: var(--bg); }
+        .theme-icon { font-size: 20px; margin-right: 12px; }
+        .theme-text { flex: 1; font-size: 14px; }
+        .theme-check { margin-left: 8px; font-size: 14px; }
+        .sidebar-close { position: absolute; top: 15px; right: 15px; background: none; border: none; font-size: 24px; cursor: pointer; color: var(--sidebar-text); width: auto; padding: 5px 10px; box-shadow: none; transform: none; }
+        .settings-btn { position: fixed !important; top: 20px !important; left: 20px !important; width: 45px !important; height: 45px !important; border-radius: 50% !important; background: var(--accent) !important; color: var(--bg) !important; border: none !important; font-size: 24px !important; cursor: pointer !important; box-shadow: 0 4px 12px rgba(0,0,0,0.3) !important; z-index: 1000 !important; display: flex !important; align-items: center !important; justify-content: center !important; transition: transform 0.2s !important; margin: 0 !important; padding: 0 !important; }
+        .settings-btn:active { transform: scale(0.95) !important; }
+        body, .title, .sub-title, .instruksi-teks, .input-label, .info-box, .info-box p, .status-value, .choice-desc, .data-ready-message, label { font-weight: bold; font-style: italic; }
+        input, select, button, .choice-btn, .menu-btn, .control-btn, .back-choice { font-style: normal !important; font-weight: bold; }
+        .wrapper { display: flex; flex-direction: column; align-items: center; position: relative; height: auto; min-height: 100%; }
+        .page { display: none; width: 100%; flex-direction: column; align-items: center; flex-shrink: 0; }
+        .show { display: flex; }
+        .title { text-align: center; margin-bottom: 12px; margin-top: 15px; font-size: 14px; line-height: 1.3; word-break: break-word; width: 100%; }
+        .sub-title { font-size: 18px; color: var(--accent); margin-bottom: 15px; text-transform: uppercase; text-align: center; }
+        .instruksi-teks { text-align: center; margin-bottom: 10px; font-size: 18px; color: var(--accent); text-transform: uppercase; }
+        .input-label { width: 90%; max-width: 300px; text-align: left; font-size: 14px; margin-bottom: 2px; color: var(--text); opacity: 0.9; }
+        .logo { width: 45vw; max-width: 180px; height: auto; margin-bottom: 20px; filter: brightness(1.1) contrast(1.2) drop-shadow(0 0 12px rgba(255,255,255,0.4)); display: block; margin-left: auto; margin-right: auto; }
+        input, select { width: 90%; max-width: 300px; padding: 12px; margin: 0 auto 12px auto; border: none; border-radius: 8px; font-size: 16px; background: #222; color: #fff; box-shadow: inset 0 2px 4px rgba(0,0,0,0.5); display: block; }
+        body.light input, body.light select { background: #fff; color: #000; border: 1px solid #ccc; }
+        button, .choice-btn, .menu-btn, .control-btn { cursor: pointer; }
+        button { width: 90%; max-width: 300px; padding: 12px; margin: 4px auto; border: none; border-radius: 8px; font-size: 16px; background: var(--accent); color: var(--bg); box-shadow: 0 5px 0 var(--shadow-accent); transition: 0.1s; display: block; text-align: center; }
+        button:active, .choice-btn:active, .menu-btn:active, .control-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--shadow-accent); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        button.secondary { background: #888; box-shadow: 0 5px 0 #666; color: #fff; }
+        .choice-grid { display: flex; flex-direction: column; gap: 12px; width: 100%; margin: 20px 0 15px 0; align-items: center; }
+        .choice-btn { width: 85%; max-width: 260px; padding: 16px 10px; font-size: 20px; background: var(--accent); box-shadow: 0 7px 0 var(--shadow-accent); text-align: center; border-radius: 20px; cursor: pointer; transition: 0.1s; font-weight: bold; color: var(--bg); margin: 0 auto; }
+        .choice-desc { font-size: 12px; margin-top: 6px; opacity: 0.8; }
+        .control-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: 100%; margin: 20px 0 15px 0; }
+        .control-btn { width: 30%; max-width: 130px; padding: 14px 8px; font-size: 16px; background: var(--accent); box-shadow: 0 6px 0 var(--shadow-accent); text-align: center; border-radius: 14px; cursor: pointer; color: var(--bg); margin: 0; }
+        .back-choice { background: var(--accent); box-shadow: 0 5px 0 var(--shadow-accent); margin-top: 8px; width: 85%; max-width: 240px; padding: 12px; margin-left: auto; margin-right: auto; border-radius: 8px; color: var(--bg); }
+        .form-container { width: 100%; display: flex; flex-direction: column; align-items: center; padding: 10px 0 20px; }
+        .form-group { width: 90%; max-width: 300px; margin: 0 auto 12px auto; text-align: left; }
+        .form-group label { display: block; font-size: 12px; margin-bottom: 4px; opacity: 0.8; }
+        .form-group input, .form-group select { width: 100%; margin: 0; }
+        .date-wrapper { position: relative; display: flex; align-items: center; gap: 8px; }
+        .date-wrapper input { flex: 1; margin: 0; }
+        .date-picker-btn { background: var(--accent); border: none; border-radius: 8px; padding: 12px; cursor: pointer; font-size: 18px; box-shadow: 0 3px 0 var(--shadow-accent); width: auto; margin: 0; color: var(--bg); }
+        .date-picker-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--shadow-accent); }
+        .info-box { width: 95%; background: rgba(100,100,100,0.15); border: 2px solid var(--accent); border-radius: 12px; padding: 12px; margin: 15px auto; text-align: center; }
+        .info-box p { margin: 6px 0; font-size: 14px; }
+        .info-box .status-value { color: var(--accent); font-size: 16px; }
+        .top-row { display: flex; justify-content: center; gap: 10px; width: 90%; max-width: 300px; margin-bottom: 10px; }
+        .menu-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; margin-top: 10px; width: 100%; }
+        .unit-container { display: flex; flex-direction: column; align-items: center; width: 45%; max-width: 200px; }
+        .arrow-down { width: 0; height: 0; border-left: 12px solid transparent; border-right: 12px solid transparent; border-top: 18px solid var(--accent); margin-bottom: 8px; animation: bounce 0.8s infinite alternate; }
+        @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(12px); } }
+        .menu-btn { background: var(--accent); padding: 12px 10px; border-radius: 8px; width: 100%; text-align: center; color: var(--bg); box-shadow: 0 5px 0 var(--shadow-accent); font-size: 14px; cursor: pointer; }
+        .menu-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--shadow-accent); }
+        .section-title { font-size: 18px; font-weight: bold; margin: 15px 0 10px 0; color: var(--accent); text-align: center; text-transform: uppercase; letter-spacing: 1px; }
+        .gs-table-container { width: 100%; margin-top: 5px; margin-bottom: 20px; border-radius: 8px; overflow-x: auto; }
+        .gs-table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--bg); color: var(--text); border: 2px solid var(--accent); }
+        .gs-table th, .gs-table td { border: 2px solid #666; padding: 10px 6px; text-align: center; white-space: nowrap; font-weight: bold; }
+        .gs-table th { background: #4CAF50 !important; color: white !important; position: sticky; top: 0; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; text-shadow: 1px 1px 0 rgba(0,0,0,0.2); }
+        body.light .gs-table th { background: #4CAF50 !important; color: white !important; border-color: #388E3C; }
+        body.light .gs-table td { background: #fff; color: #000; border-color: #aaa; }
+        body.light .gs-table { border-color: #4CAF50; }
+        .tp-container { width: 100%; background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; border: 1px solid var(--accent); margin-bottom: 20px; overflow-x: auto; }
+        body.light .tp-container { background: #fff; }
+        .tp-info { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; min-width: 300px; }
+        .tp-card { padding: 12px 5px; border-radius: 8px; background: #87CEEB; color: #000; text-align: center; box-shadow: 0 4px 0 var(--shadow-accent); }
+        .tp-card span { display: block; font-size: 12px; opacity: 0.8; }
+        .tp-card div { font-size: 18px; font-weight: bold; word-break: break-word; }
+        .tp-graphs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; min-width: 300px; }
+        .tp-iframe-item iframe { width: 100%; height: 230px; border: 1px solid #444; border-radius: 8px; }
+        .single-back { width: 100%; display: flex; justify-content: center; margin: 20px 0 12px 0; }
+        .data-ready-message { background: #4caf50; color: white; padding: 10px; margin: 10px auto; border-radius: 8px; text-align: center; width: 90%; max-width: 300px; font-weight: bold; box-shadow: 0 2px 8px rgba(0,0,0,0.3); animation: fadeIn 0.5s; display: none; }
+        .toast-message { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); background: #4caf50; color: white; padding: 10px 20px; border-radius: 30px; font-size: 14px; z-index: 1100; box-shadow: 0 4px 12px rgba(0,0,0,0.3); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        .date-filter-group { margin-bottom: 15px; }
+        .date-filter-group label { display: block; font-size: 12px; margin-bottom: 5px; }
+        .date-filter-group input { width: 100%; padding: 8px; background: #333; color: #fff; border: none; border-radius: 6px; }
+        body.light .date-filter-group input { background: #eee; color: #000; }
+        .export-btn { background: #4caf50; color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; width: 100%; }
+        .debug-info { background: #333; color: #0f0; padding: 5px; font-size: 11px; text-align: center; margin-bottom: 10px; border-radius: 5px; display: none; }
+        .welcome-message { background: var(--accent); color: var(--bg); padding: 10px; border-radius: 8px; text-align: center; margin: 10px auto; width: 90%; font-weight: bold; font-size: 14px; }
+        .logout-btn { background: #f44336; color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; width: 100%; margin-top: 10px; }
+        .logout-btn:hover { background: #d32f2f; }
+        .confirm-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 2000; display: flex; align-items: center; justify-content: center; }
+        .confirm-box { background: var(--bg); color: var(--text); padding: 20px; border-radius: 12px; text-align: center; max-width: 300px; width: 80%; border: 2px solid var(--accent); }
+        .confirm-box button { margin: 10px; width: auto; padding: 8px 20px; display: inline-block; }
+    </style>
+</head>
+<body>
+<div class="overlay" id="sidebarOverlay"></div>
+<div class="sidebar" id="sidebar">
+    <button class="sidebar-close" id="closeSidebarBtn">✕</button>
+    <div class="sidebar-header"><h3>⚙️ Pengaturan</h3><p>Sesuaikan tampilan & filter data</p></div>
+    <div class="sidebar-section"><h4>🎨 Pilih Tema</h4>
+        <div class="theme-option" data-theme="dark" id="themeDark"><span class="theme-icon">🌙</span><span class="theme-text">Gelap (Dark Mode)</span><span class="theme-check">✓</span></div>
+        <div class="theme-option" data-theme="light" id="themeLight"><span class="theme-icon">☀️</span><span class="theme-text">Terang (Light Mode)</span><span class="theme-check">✓</span></div>
+    </div>
+    <div class="sidebar-section"><h4>📅 Filter Data Diri & Data Alat</h4>
+        <div class="date-filter-group"><label>Filter Data Diri (Tanggal)</label><input type="date" id="filterDiriDate"></div>
+        <div class="date-filter-group"><label>Filter Data Alat (Tanggal)</label><input type="date" id="filterAlatDate"></div>
+        <button class="export-btn" id="exportExcelBtn">📎 Ekspor ke Excel</button>
+    </div>
+    <div class="sidebar-section"><h4>🚪 Keluar</h4>
+        <button class="logout-btn" id="logoutBtn">Logout</button>
+    </div>
+</div>
+<button class="settings-btn" id="settingsBtn">⚙️</button>
+<div class="wrapper" id="mainWrapper">
+    <div class="marquee-container"><div class="marquee-text">TUGAS AKHIR AGUSTINUS SAPUTRA_231313001 DAN UMBU NDAWA MARAMBA AMAHU_231313016 SEMESTER 6 TAHUN 2026</div></div>
+    <div id="debugInfo" class="debug-info"></div>
+
+    <!-- LOGIN -->
+    <div id="loginPage" class="page show">
+        <div class="title">PROTOTYPE SMART PRESSURE CALIBRATOR BERBASIS WEB DASHBOARD MENGGUNAKAN SENSOR MPX5100DP DAN MPX5500DP UNTUK MANAJEMEN KALIBRASI ALAT KESEHATAN</div>
+        <img src="https://drive.google.com/thumbnail?id=1aaUH4cIZOsuK1JyWdcr0Frxn6QjwbD0R&sz=w1000" class="logo">
+        <div class="sub-title">Masukkan Data Diri Anda</div>
+        <div class="input-label">Nama Lengkap</div>
+        <input type="text" id="nama" placeholder="Contoh: Umbu Ndawa Maramba Amahu">
+        <div class="input-label">NIM Lengkap</div>
+        <input type="tel" id="nim" placeholder="Contoh: 231313016">
+        <button id="loginBtn">Login</button>
+    </div>
+
+    <!-- CHOICE -->
+    <div id="choicePage" class="page">
+        <div id="choiceWelcome" class="welcome-message"></div>
+        <div class="title">PROTOTYPE SMART PRESSURE CALIBRATOR BERBASIS WEB DASHBOARD MENGGUNAKAN SENSOR MPX5100DP DAN MPX5500DP UNTUK MANAJEMEN KALIBRASI ALAT KESEHATAN</div>
+        <img src="https://drive.google.com/thumbnail?id=1aaUH4cIZOsuK1JyWdcr0Frxn6QjwbD0R&sz=w1000" class="logo">
+        <div class="choice-grid"><div class="choice-btn" id="choiceSistemA">🔧 SISTEM A<br><span class="choice-desc">Pengendali (MENU/MONITORING)</span></div><div class="choice-btn" id="choiceSistemB">📊 SISTEM B<br><span class="choice-desc">Monitoring Data Kalibrasi</span></div></div>
+    </div>
+
+    <!-- SISTEM A -->
+    <div id="controlPage" class="page">
+        <div id="controlWelcome" class="welcome-message"></div>
+        <div class="title">⚙️ SISTEM A : PENGENDALI</div>
+        <img src="https://drive.google.com/thumbnail?id=1aaUH4cIZOsuK1JyWdcr0Frxn6QjwbD0R&sz=w1000" class="logo">
+        <div id="dataReadyMessage" class="data-ready-message" style="display:none;"></div>
+        <div class="info-box"><p>📟 STATUS SISTEM</p><p>Status: <span id="infoStatusSistem" class="status-value">Sistem Siap</span></p><p>Data diri & alat:</p><p><span id="infoDataStatus" class="status-value">Belum lengkap</span></p></div>
+        <div class="control-grid">
+            <button class="control-btn" id="btnMenu">📋 MENU</button>
+            <button class="control-btn" id="btnMonitoring">📊 MONITORING</button>
+            <button class="control-btn" id="btnResetData">🔄 Reset Data</button>
+        </div>
+        <button class="back-choice" id="btnBackChoice">🏠 BACK</button>
+    </div>
+
+    <!-- DATA DIRI (Tanpa Usia) -->
+    <div id="dataDiriPage" class="page">
+        <div class="title">📝 DATA DIRI</div>
+        <img src="https://drive.google.com/thumbnail?id=1aaUH4cIZOsuK1JyWdcr0Frxn6QjwbD0R&sz=w1000" class="logo">
+        <div class="form-container">
+            <div class="form-group"><label>Nama Petugas</label><input type="text" id="namaPetugas"></div>
+            <div class="form-group"><label>NIM Petugas</label><input type="text" id="nimPetugas"></div>
+            <div class="form-group"><label>Jenis Kelamin</label><select id="jk"><option value="">Pilih</option><option value="Laki-laki">Laki-laki</option><option value="Perempuan">Perempuan</option></select></div>
+            <div class="form-group"><label>Tanggal Lahir</label><input type="text" id="tglLahir" placeholder="dd/mm/yyyy" maxlength="10"></div>
+            <button id="simpanDataDiri">SIMPAN</button>
+            <button class="secondary" id="backFromDataDiri">Back</button>
+        </div>
+    </div>
+
+    <!-- DATA ALAT -->
+    <div id="dataAlatPage" class="page">
+        <div class="title">🔧 DATA ALAT</div>
+        <img src="https://drive.google.com/thumbnail?id=1aaUH4cIZOsuK1JyWdcr0Frxn6QjwbD0R&sz=w1000" class="logo">
+        <div class="form-container">
+            <div class="form-group"><label>Pilih Alat</label><select id="pilihAlat"><option value="">Pilih</option><option value="TENSI_METER">TENSI_METER</option><option value="KOMPRESOR_NEBULIZER">KOMPRESOR_NEBULIZER</option><option value="SUCTION_PUMP">SUCTION_PUMP</option></select></div>
+            <div class="form-group"><label>Satuan</label><select id="satuan"><option value="">Pilih Satuan</option></select></div>
+            <div class="form-group"><label>Merek Alat</label><input type="text" id="merek"></div>
+            <div class="form-group"><label>Tipe Alat</label><input type="text" id="tipe"></div>
+            <div class="form-group"><label>Nomor Seri</label><input type="text" id="serial"></div>
+            <div class="form-group"><label>Tahun Produksi</label><input type="number" id="tahunProduksi"></div>
+            <div class="form-group"><label>Lokasi Alat</label><input type="text" id="lokasi"></div>
+            <div class="form-group"><label>Tanggal Kalibrasi</label><div class="date-wrapper"><input type="text" id="tglKalibrasi" placeholder="dd/mm/yyyy" maxlength="10"><button type="button" class="date-picker-btn" id="showCalendarBtn">📅</button></div></div>
+            <button id="simpanDataAlat">SIMPAN</button>
+            <button class="secondary" id="backFromDataAlat">Back</button>
+        </div>
+    </div>
+
+    <!-- MENU PILIH UNIT SISTEM B -->
+    <div id="menuPage" class="page">
+        <div id="menuWelcome" class="welcome-message"></div>
+        <div class="title">Monitoring Data Kalibrasi</div>
+        <img src="https://drive.google.com/thumbnail?id=1aaUH4cIZOsuK1JyWdcr0Frxn6QjwbD0R&sz=w1000" class="logo">
+        <div class="instruksi-teks">Silahkan Klik Unit</div>
+        <div class="top-row"><button class="secondary" id="menuBackBtn">🏠 Pilih Sistem</button></div>
+        <div id="menuAlat" class="menu-row"></div>
+    </div>
+
+    <!-- MONITORING -->
+    <div id="monitoringPage" class="page">
+        <div id="monitoringWelcome" class="welcome-message" style="margin-top: 0;"></div>
+        <div class="title" id="monitoringTitle">Monitoring</div>
+        <img src="https://drive.google.com/thumbnail?id=1aaUH4cIZOsuK1JyWdcr0Frxn6QjwbD0R&sz=w1000" class="logo">
+        <div class="section-title">📊 GRAFIK DARI THINGSPEAK</div>
+        <div class="tp-container">
+            <div class="tp-info"><div class="tp-card"><span>SUHU</span><div id="infoSuhu">--</div></div><div class="tp-card"><span>KELEMBAPAN</span><div id="infoKelembapan">--</div></div><div class="tp-card"><span>TEKANAN</span><div id="infoTekanan">--</div></div></div>
+            <div id="tpGraphs" class="tp-graphs-grid"></div>
+        </div>
+
+        <div class="section-title">📋 DATA DIRI PETUGAS</div>
+        <div class="gs-table-container">
+            <div style="overflow-x:auto; max-height:300px;">
+                <table class="gs-table" id="dataDiriTable">
+                    <thead id="dataDiriHeader"></thead>
+                    <tbody id="dataDiriBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="section-title">🔧 DATA ALAT & HASIL KALIBRASI</div>
+        <div class="gs-table-container">
+            <div style="overflow-x:auto; max-height:400px;">
+                <table class="gs-table" id="dataAlatTable">
+                    <thead id="dataAlatHeader"></thead>
+                    <tbody id="dataAlatBody"></tbody>
+                </table>
+            </div>
+        </div>
+        <div class="single-back"><button class="secondary" id="monitoringBackBtn">Back</button></div>
+    </div>
+</div>
+<div id="toastMessage" class="toast-message"></div>
+
+<script>
+// ==================== KONFIGURASI ====================
+const BASE_URL = "https://script.google.com/macros/s/AKfycbydnLHceV6TIvFP6X3rzGWEE49ztPuqaxOH-IWuxwDAdh4lvblRPVNZQRqj5tWkkpIU/exec";
+const GS_URLS = {
+    "TENSI_METER": BASE_URL + "?sheet=TENSI_METER&read=true",
+    "KOMPRESOR_NEBULIZER": BASE_URL + "?sheet=KOMPRESOR_NEBULIZER&read=true",
+    "SUCTION_PUMP": BASE_URL + "?sheet=SUCTION_PUMP&read=true"
+};
+
+const TS_CONFIG = { 
+    "TENSI_METER": {id:"3254030", key:"86YNIQ3ICT9V5AYE", unit:"mmHg"}, 
+    "KOMPRESOR_NEBULIZER": {id:"3252173", key:"2IU89OXMYJQFIX9T", unit:"kPa"}, 
+    "SUCTION_PUMP": {id:"3186727", key:"NLACZUGNL86449NQ", unit:"kPa"} 
+};
+
+let currentMonitoringAlat = null;
+let currentSatuanAlat = "kPa";
+let rawData = [];
+let cardInterval = null;
+let gsInterval = null;
+
+// Cache untuk deteksi otomatis suhu & kelembapan
+let cachedTempKey = null;
+let cachedHumKey = null;
+
+function showToast(msg) {
+    const toast = document.getElementById("toastMessage");
+    toast.innerText = msg;
+    toast.style.opacity = "1";
+    setTimeout(() => toast.style.opacity = "0", 2000);
+}
+
+function updateDebug(msg) {
+    const dbg = document.getElementById("debugInfo");
+    if (dbg) {
+        dbg.innerHTML = msg;
+        dbg.style.display = "block";
+        setTimeout(() => dbg.style.display = "none", 5000);
+    }
+}
+
+// Fungsi untuk parsing angka yang mungkin menggunakan koma sebagai desimal
+function parseNumberFromValue(val) {
+    if (val === undefined || val === null || val === "") return NaN;
+    if (typeof val === 'string') {
+        val = val.replace(/,/g, '.');
+    }
+    let num = parseFloat(val);
+    return isNaN(num) ? NaN : num;
+}
+
+// Firebase Config
+const firebaseConfig = {
+    apiKey: "AIzaSyAgF8xdnLMoo0Bh45bP6Hdj9vsBB1CYalE",
+    authDomain: "putra-dan-umbu.firebaseapp.com",
+    databaseURL: "https://putra-dan-umbu-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "putra-dan-umbu",
+    storageBucket: "putra-dan-umbu.firebasestorage.app",
+    messagingSenderId: "3618484851",
+    appId: "1:3618484851:web:ad5e6747edee3c19323006"
+};
+firebase.initializeApp(firebaseConfig);
+const database = firebase.database();
+const dataRef = database.ref('/control/data');
+
+let audioCtx = null;
+function playSound() {
+    try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.type = 'sine';
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.00001, now + 0.12);
+        osc.start(now);
+        osc.stop(now + 0.12);
+    } catch(e) {}
+}
+
+function renderMenuUnits() {
+    let container = document.getElementById("menuAlat");
+    if (!container) return;
+    let units = ["TENSI_METER", "KOMPRESOR_NEBULIZER", "SUCTION_PUMP"];
+    container.innerHTML = "";
+    units.forEach(u => {
+        let div = document.createElement("div");
+        div.className = "unit-container";
+        let arrow = document.createElement("div");
+        arrow.className = "arrow-down";
+        let btn = document.createElement("div");
+        btn.className = "menu-btn";
+        btn.innerText = u.replace(/_/g, " ");
+        btn.onclick = () => openCombinedMonitoring(u);
+        div.appendChild(arrow);
+        div.appendChild(btn);
+        container.appendChild(div);
+    });
+}
+
+function updateWelcomeMessages() {
+    let nama = localStorage.getItem("userName") || "";
+    let nim = localStorage.getItem("userNim") || "";
+    if (!nama || !nim) return;
+    let welcomeTextChoice = `SELAMAT DATANG ${nama} (${nim}) KE DASHBOARD MONITORING SUHU, KELEMBAPAN DAN TEKANAN`;
+    let welcomeTextA = `SELAMAT DATANG DI SISTEM A UNTUK MELAKUKAN PENGISIAN DATA DIRI DAN ALAT, ${nama} (${nim})`;
+    let welcomeTextB = `SELAMAT DATANG DI SISTEM B UNTUK MELAKUKAN MONITORING DATA SUHU, KELEMBAPAN DAN TEKANAN, ${nama} (${nim})`;
+    let welcomeTextMonitoring = `SELAMAT DATANG ${nama} (${nim})`;
+    
+    let elChoice = document.getElementById("choiceWelcome");
+    let elControl = document.getElementById("controlWelcome");
+    let elMenu = document.getElementById("menuWelcome");
+    let elMonitoring = document.getElementById("monitoringWelcome");
+    if (elChoice) elChoice.innerText = welcomeTextChoice;
+    if (elControl) elControl.innerText = welcomeTextA;
+    if (elMenu) elMenu.innerText = welcomeTextB;
+    if (elMonitoring) elMonitoring.innerText = welcomeTextMonitoring;
+}
+
+// ==================== PERBAIKAN LOGIN ====================
+function login() {
+    let nama = document.getElementById("nama").value.trim();
+    let nim = document.getElementById("nim").value.trim();
+    
+    // Validasi: nama tidak boleh kosong
+    if (nama === "") {
+        alert("Nama harus diisi!");
+        return;
+    }
+    
+    // Validasi NIM 9 digit angka
+    let nimRegex = /^\d{9}$/;
+    if (!nimRegex.test(nim)) {
+        alert("NIM harus lengkap (9 digit angka)! Contoh: 231313016");
+        return;
+    }
+    
+    localStorage.setItem("userName", nama);
+    localStorage.setItem("userNim", nim);
+    updateWelcomeMessages();
+    document.getElementById("loginPage").classList.remove("show");
+    document.getElementById("choicePage").classList.add("show");
+    playSound();
+}
+// =======================================================
+
+function logout() {
+    let confirmDiv = document.createElement("div");
+    confirmDiv.className = "confirm-overlay";
+    confirmDiv.innerHTML = `
+        <div class="confirm-box">
+            <p>Apakah yakin ingin keluar?</p>
+            <button id="confirmYes">Ya</button>
+            <button id="confirmNo">Tidak</button>
+        </div>
+    `;
+    document.body.appendChild(confirmDiv);
+    document.getElementById("confirmYes").onclick = () => {
+        localStorage.removeItem("userName");
+        localStorage.removeItem("userNim");
+        localStorage.removeItem("dataDiri");
+        localStorage.removeItem("dataAlat");
+        clearIntervals();
+        currentMonitoringAlat = null;
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('show'));
+        document.getElementById("loginPage").classList.add("show");
+        document.getElementById("mainWrapper").classList.remove("wide");
+        document.body.classList.remove("sidebar-open");
+        document.getElementById("sidebar").classList.remove("show");
+        document.body.removeChild(confirmDiv);
+        showToast("Anda telah logout");
+    };
+    document.getElementById("confirmNo").onclick = () => {
+        document.body.removeChild(confirmDiv);
+    };
+}
+
+function backToChoice() {
+    clearIntervals();
+    document.getElementById("mainWrapper").classList.remove("wide");
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('show'));
+    document.getElementById("choicePage").classList.add("show");
+}
+function goToSistemA() {
+    clearIntervals();
+    document.getElementById("mainWrapper").classList.remove("wide");
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('show'));
+    document.getElementById("controlPage").classList.add("show");
+    let dataDiri = localStorage.getItem("dataDiri");
+    let dataAlat = localStorage.getItem("dataAlat");
+    let msgDiv = document.getElementById("dataReadyMessage");
+    if (dataDiri && dataAlat) {
+        msgDiv.innerText = "✅ DATA SIAP";
+        msgDiv.style.display = "block";
+        setTimeout(() => msgDiv.style.display = "none", 5000);
+    } else {
+        msgDiv.style.display = "none";
+    }
+    document.getElementById("infoDataStatus").innerText = (dataDiri && dataAlat) ? "Lengkap" : "Belum lengkap";
+}
+function goToSistemB() {
+    clearIntervals();
+    document.getElementById("mainWrapper").classList.remove("wide");
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('show'));
+    document.getElementById("menuPage").classList.add("show");
+    renderMenuUnits();
+}
+function backToControl() { showPage("controlPage"); }
+function showDataDiri() { showPage("dataDiriPage"); loadDataDiriToForm(); }
+function showDataAlat() { showPage("dataAlatPage"); loadDataAlatToForm(); }
+function showPage(id) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('show'));
+    document.getElementById(id).classList.add('show');
+    if (id === 'monitoringPage') document.getElementById("mainWrapper").classList.add("wide");
+    else document.getElementById("mainWrapper").classList.remove("wide");
+}
+function loadDataDiriToForm() {
+    let s = localStorage.getItem("dataDiri");
+    if (s) { let d=JSON.parse(s);
+        document.getElementById("namaPetugas").value=d.nama||"";
+        document.getElementById("nimPetugas").value=d.nim||"";
+        document.getElementById("jk").value=d.jk||"";
+        document.getElementById("tglLahir").value=d.tglLahir||"";
+    } else {
+        document.getElementById("namaPetugas").value="";
+        document.getElementById("nimPetugas").value="";
+        document.getElementById("jk").value="";
+        document.getElementById("tglLahir").value="";
+    }
+}
+function loadDataAlatToForm() {
+    let s = localStorage.getItem("dataAlat");
+    if (s) { let d=JSON.parse(s);
+        document.getElementById("pilihAlat").value=d.alat||"";
+        document.getElementById("satuan").value=d.satuan||"";
+        document.getElementById("merek").value=d.merek||"";
+        document.getElementById("tipe").value=d.tipe||"";
+        document.getElementById("serial").value=d.seri||"";
+        document.getElementById("tahunProduksi").value=d.thnProduksi||"";
+        document.getElementById("lokasi").value=d.lokasi||"";
+        document.getElementById("tglKalibrasi").value=d.tglKalibrasi||"";
+    } else {
+        document.getElementById("pilihAlat").value="";
+        document.getElementById("merek").value="";
+        document.getElementById("tipe").value="";
+        document.getElementById("serial").value="";
+        document.getElementById("tahunProduksi").value="";
+        document.getElementById("lokasi").value="";
+        document.getElementById("tglKalibrasi").value="";
+    }
+    updateSatuanDropdown(document.getElementById("pilihAlat").value);
+}
+function updateSatuanDropdown(alat) {
+    let sel = document.getElementById("satuan");
+    sel.innerHTML = '<option value="">Pilih Satuan</option>';
+    let opts = [];
+    if (alat === "TENSI_METER") opts = ["mmHg"];
+    else if (alat === "KOMPRESOR_NEBULIZER") opts = ["kPa"];
+    else if (alat === "SUCTION_PUMP") opts = ["mmHg","kPa"];
+    opts.forEach(o => { let opt = document.createElement("option"); opt.value=o; opt.textContent=o; sel.appendChild(opt); });
+}
+function simpanDataDiri() {
+    let nama = document.getElementById("namaPetugas").value.trim();
+    let nim = document.getElementById("nimPetugas").value.trim();
+    let jk = document.getElementById("jk").value;
+    let tglLahir = document.getElementById("tglLahir").value.trim();
+    if (!nama) { alert("Nama Petugas harus diisi!"); return; }
+    if (!nim) { alert("NIM Petugas harus diisi!"); return; }
+    if (!jk) { alert("Pilih Jenis Kelamin!"); return; }
+    if (!tglLahir) { alert("Tanggal Lahir harus diisi!"); return; }
+    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(tglLahir)) {
+        alert("Format Tanggal Lahir harus dd/mm/yyyy!");
+        return;
+    }
+    let data = { nama, nim, jk, tglLahir };
+    localStorage.setItem("dataDiri", JSON.stringify(data));
+    playSound();
+    showToast("✅ Data diri tersimpan");
+    setTimeout(() => showDataAlat(), 1200);
+}
+
+async function simpanDataAlat() {
+    let alat = document.getElementById("pilihAlat").value;
+    let satuan = document.getElementById("satuan").value;
+    let merek = document.getElementById("merek").value.trim();
+    let tipe = document.getElementById("tipe").value.trim();
+    let seri = document.getElementById("serial").value.trim();
+    let thn = document.getElementById("tahunProduksi").value;
+    let lokasi = document.getElementById("lokasi").value.trim();
+    let tglK = document.getElementById("tglKalibrasi").value.trim();
+    
+    if (!alat) { alert("Pilih Alat terlebih dahulu!"); return; }
+    if (!satuan) { alert("Pilih Satuan terlebih dahulu!"); return; }
+    if (!merek) { alert("Merek Alat harus diisi!"); return; }
+    if (!tipe) { alert("Tipe Alat harus diisi!"); return; }
+    if (!seri) { alert("Nomor Seri harus diisi!"); return; }
+    if (!thn) { alert("Tahun Produksi harus diisi!"); return; }
+    if (!lokasi) { alert("Lokasi Alat harus diisi!"); return; }
+    if (!tglK) { alert("Tanggal Kalibrasi harus diisi!"); return; }
+    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(tglK)) {
+        alert("Format Tanggal Kalibrasi harus dd/mm/yyyy!");
+        return;
+    }
+    
+    let dataAlatObj = { alat, satuan, merek, tipe, seri, thnProduksi:thn, lokasi, tglKalibrasi:tglK };
+    localStorage.setItem("dataAlat", JSON.stringify(dataAlatObj));
+    
+    let satuanValue = (satuan === "mmHg") ? 1 : 0;
+    let dataDiri = localStorage.getItem("dataDiri");
+    if (dataDiri) {
+        let diri = JSON.parse(dataDiri);
+        let alatValue = (alat === "TENSI_METER") ? 0 : (alat === "KOMPRESOR_NEBULIZER") ? 1 : 2;
+        let query = `alat=${alatValue}&satuan=${satuanValue}&nama=${encodeURIComponent(diri.nama)}&nim=${encodeURIComponent(diri.nim)}&jk=${encodeURIComponent(diri.jk)}&tgl=${encodeURIComponent(diri.tglLahir)}&merek=${encodeURIComponent(merek)}&tipe=${encodeURIComponent(tipe)}&seri=${encodeURIComponent(seri)}&tahun=${thn}&lokasi=${encodeURIComponent(lokasi)}&tglK=${encodeURIComponent(tglK)}`;
+        await dataRef.set(query);
+        console.log("Query dikirim ke Firebase:", query);
+    }
+    playSound();
+    showToast(`✅ Data alat tersimpan dengan satuan ${satuan}`);
+    setTimeout(() => goToSistemA(), 1200);
+}
+
+function resetDataManual() {
+    localStorage.removeItem("dataDiri");
+    localStorage.removeItem("dataAlat");
+    showToast("🔄 Data berhasil direset");
+    let cur = document.querySelector('.page.show');
+    if (cur && (cur.id==='dataDiriPage'||cur.id==='dataAlatPage')) backToControl();
+    else document.getElementById("infoDataStatus").innerText = "Belum lengkap";
+}
+function goToMonitoringByAlat() {
+    let da = localStorage.getItem("dataAlat");
+    if (!da) { alert("Data alat belum diisi!"); return; }
+    let alatObj = JSON.parse(da);
+    openCombinedMonitoring(alatObj.alat);
+}
+
+// ==================== FUNGSI DETEKSI OTOMATIS SUHU & KELEMBAPAN ====================
+function detectTempAndHumidityColumns(sampleRows) {
+    if (!sampleRows || sampleRows.length === 0) return { tempKey: null, humKey: null };
+    
+    // 1. Prioritaskan berdasarkan nama kolom (case-insensitive)
+    let allKeys = Object.keys(sampleRows[0]);
+    let tempKeyByName = null;
+    let humKeyByName = null;
+    for (let key of allKeys) {
+        let lowerKey = key.toLowerCase();
+        if (lowerKey.includes('suhu') || lowerKey.includes('temperature') || lowerKey === 'temp') {
+            tempKeyByName = key;
+        }
+        if (lowerKey.includes('kelembapan') || lowerKey.includes('kelembaban') || lowerKey.includes('humidity') || lowerKey === 'hum' || lowerKey === 'rh') {
+            humKeyByName = key;
+        }
+    }
+    if (tempKeyByName && humKeyByName && tempKeyByName !== humKeyByName) {
+        console.log("Deteksi berdasarkan nama kolom: suhu=", tempKeyByName, ", kelembapan=", humKeyByName);
+        return { tempKey: tempKeyByName, humKey: humKeyByName };
+    }
+    
+    // 2. Jika tidak ditemukan berdasarkan nama, gunakan analisis nilai numerik
+    let candidates = {};
+    for (let row of sampleRows) {
+        for (let [key, val] of Object.entries(row)) {
+            let num = parseNumberFromValue(val);
+            if (!isNaN(num) && num >= 0 && num <= 100) {
+                if (!candidates[key]) candidates[key] = { sum: 0, count: 0 };
+                candidates[key].sum += num;
+                candidates[key].count++;
+            }
+        }
+    }
+    let averages = [];
+    for (let [key, data] of Object.entries(candidates)) {
+        let avg = data.sum / data.count;
+        averages.push({ key, avg });
+    }
+    averages.sort((a,b) => a.avg - b.avg);
+    if (averages.length >= 2) {
+        let tempKey = averages[0].key;
+        let humKey = averages[averages.length-1].key;
+        console.log("Deteksi berdasarkan rata-rata: suhu=", tempKey, " (rata-rata", averages[0].avg, "), kelembapan=", humKey, " (rata-rata", averages[averages.length-1].avg, ")");
+        return { tempKey, humKey };
+    } else if (averages.length === 1) {
+        console.log("Hanya satu kolom numerik, asumsikan suhu:", averages[0].key);
+        return { tempKey: averages[0].key, humKey: null };
+    }
+    return { tempKey: null, humKey: null };
+}
+
+function getTemperatureFromRow(row, allRowsForDetection) {
+    if (cachedTempKey === null && allRowsForDetection && allRowsForDetection.length > 0) {
+        let { tempKey, humKey } = detectTempAndHumidityColumns(allRowsForDetection);
+        cachedTempKey = tempKey;
+        cachedHumKey = humKey;
+        updateDebug(`Deteksi: Suhu dari kolom "${cachedTempKey || '-'}" | Kelembapan dari kolom "${cachedHumKey || '-'}"`);
+    }
+    if (cachedTempKey && row.hasOwnProperty(cachedTempKey)) {
+        let val = row[cachedTempKey];
+        let num = parseNumberFromValue(val);
+        if (!isNaN(num) && num >= -20 && num <= 60) return num.toFixed(1);
+        if (typeof val === 'string') {
+            let match = val.replace(/,/g, '.').match(/(\d+(?:\.\d+)?)/);
+            if (match) {
+                let num2 = parseFloat(match[1]);
+                if (!isNaN(num2) && num2 >= -20 && num2 <= 60) return num2.toFixed(1);
+            }
+        }
+    }
+    return "-";
+}
+
+function getHumidityFromRow(row, allRowsForDetection) {
+    if (cachedHumKey === null && allRowsForDetection && allRowsForDetection.length > 0) {
+        let { tempKey, humKey } = detectTempAndHumidityColumns(allRowsForDetection);
+        cachedTempKey = tempKey;
+        cachedHumKey = humKey;
+        updateDebug(`Deteksi: Suhu dari kolom "${cachedTempKey || '-'}" | Kelembapan dari kolom "${cachedHumKey || '-'}"`);
+    }
+    if (cachedHumKey && row.hasOwnProperty(cachedHumKey)) {
+        let val = row[cachedHumKey];
+        let num = parseNumberFromValue(val);
+        if (!isNaN(num) && num >= 0 && num <= 100) return num.toFixed(1);
+        if (typeof val === 'string') {
+            let match = val.replace(/,/g, '.').match(/(\d+(?:\.\d+)?)/);
+            if (match) {
+                let num2 = parseFloat(match[1]);
+                if (!isNaN(num2) && num2 >= 0 && num2 <= 100) return num2.toFixed(1);
+            }
+        }
+    }
+    return "-";
+}
+// ============================================================
+
+function openCombinedMonitoring(alat) {
+    clearIntervals();
+    currentMonitoringAlat = alat;
+    let dataAlat = localStorage.getItem("dataAlat");
+    if (dataAlat) {
+        let alatObj = JSON.parse(dataAlat);
+        if (alatObj.alat === alat) {
+            currentSatuanAlat = alatObj.satuan;
+        } else {
+            if (alat === "TENSI_METER") currentSatuanAlat = "mmHg";
+            else if (alat === "KOMPRESOR_NEBULIZER") currentSatuanAlat = "kPa";
+            else currentSatuanAlat = "kPa";
+        }
+    } else {
+        if (alat === "TENSI_METER") currentSatuanAlat = "mmHg";
+        else if (alat === "KOMPRESOR_NEBULIZER") currentSatuanAlat = "kPa";
+        else currentSatuanAlat = "kPa";
+    }
+    document.getElementById("mainWrapper").classList.add("wide");
+    document.getElementById("monitoringTitle").innerHTML = "Monitoring " + alat.replace(/_/g, " ");
+    showPage("monitoringPage");
+    
+    loadGraphsOnce(alat);
+    updateThingspeakCard(alat);
+    cardInterval = setInterval(() => updateThingspeakCard(alat), 10000);
+    
+    fetchGSData(alat);
+    gsInterval = setInterval(() => fetchGSData(alat), 5000);
+}
+
+function loadGraphsOnce(alat) {
+    let conf = TS_CONFIG[alat];
+    let container = document.getElementById("tpGraphs");
+    if (container) {
+        container.innerHTML = `
+            <div class="tp-iframe-item"><iframe src="https://thingspeak.com/channels/${conf.id}/charts/1?dynamic=true&results=60&type=line&api_key=${conf.key}&title=Suhu&_t=${Date.now()}"></iframe></div>
+            <div class="tp-iframe-item"><iframe src="https://thingspeak.com/channels/${conf.id}/charts/2?dynamic=true&results=60&type=line&api_key=${conf.key}&title=Kelembapan&_t=${Date.now()}"></iframe></div>
+            <div class="tp-iframe-item"><iframe src="https://thingspeak.com/channels/${conf.id}/charts/3?dynamic=true&results=60&type=line&api_key=${conf.key}&title=Tekanan&_t=${Date.now()}"></iframe></div>
+        `;
+    }
+}
+
+async function updateThingspeakCard(alat) {
+    let conf = TS_CONFIG[alat];
+    if (!conf) return;
+    try {
+        let res = await fetch(`https://api.thingspeak.com/channels/${conf.id}/feeds/last.json?api_key=${conf.key}`);
+        let val = await res.json();
+        let suhu = val.field1 ? parseFloat(val.field1).toFixed(1) : "--";
+        let hum = val.field2 ? parseFloat(val.field2).toFixed(1) : "--";
+        let pressureRaw = val.field3 ? parseFloat(val.field3) : null;
+        
+        let pressureDisplay = "--";
+        let satuanDisplay = "";
+        if (pressureRaw !== null) {
+            if (alat === "TENSI_METER") {
+                pressureDisplay = pressureRaw.toFixed(1);
+                satuanDisplay = "mmHg";
+            } else if (alat === "KOMPRESOR_NEBULIZER") {
+                pressureDisplay = pressureRaw.toFixed(1);
+                satuanDisplay = "kPa";
+            } else if (alat === "SUCTION_PUMP") {
+                if (currentSatuanAlat === "mmHg") {
+                    let pressureMmhg = pressureRaw * 7.50062;
+                    pressureDisplay = pressureMmhg.toFixed(1);
+                    satuanDisplay = "mmHg";
+                } else {
+                    pressureDisplay = pressureRaw.toFixed(1);
+                    satuanDisplay = "kPa";
+                }
+            }
+        }
+        document.getElementById("infoSuhu").innerHTML = (suhu !== "--" ? suhu + " °C" : "--");
+        document.getElementById("infoKelembapan").innerHTML = (hum !== "--" ? hum + " %" : "--");
+        document.getElementById("infoTekanan").innerHTML = (pressureDisplay !== "--" ? pressureDisplay + " " + satuanDisplay : "--");
+    } catch(e) {
+        console.error(e);
+    }
+}
+
+function cleanText(str) {
+    if (typeof str !== 'string') return str;
+    try {
+        let cleaned = str.replace(/%20/g, ' ');
+        cleaned = cleaned.replace(/%2F/g, '/');
+        cleaned = decodeURIComponent(cleaned);
+        return cleaned;
+    } catch(e) {
+        return str;
+    }
+}
+
+function formatDateTime(value) {
+    if (!value) return "-";
+    try {
+        let d = new Date(value);
+        if (!isNaN(d.getTime())) {
+            let hari = String(d.getDate()).padStart(2,'0');
+            let bulan = String(d.getMonth()+1).padStart(2,'0');
+            let tahun = d.getFullYear();
+            let jam = String(d.getHours()).padStart(2,'0');
+            let menit = String(d.getMinutes()).padStart(2,'0');
+            let detik = String(d.getSeconds()).padStart(2,'0');
+            return `${hari}/${bulan}/${tahun} ${jam}:${menit}:${detik}`;
+        }
+    } catch(e) {}
+    return String(value);
+}
+
+function findSimple(row, possibleNames) {
+    if (!row || typeof row !== 'object') return "-";
+    for (let p of possibleNames) {
+        if (row[p] !== undefined && row[p] !== null && row[p] !== "") return row[p];
+        let lowerP = p.toLowerCase();
+        for (let key of Object.keys(row)) {
+            if (key.toLowerCase() === lowerP && row[key] !== undefined && row[key] !== null && row[key] !== "") return row[key];
+        }
+        let noSpaceP = p.replace(/\s/g, '');
+        for (let key of Object.keys(row)) {
+            if (key.replace(/\s/g, '').toLowerCase() === noSpaceP.toLowerCase() && row[key] !== undefined && row[key] !== null && row[key] !== "") return row[key];
+        }
+    }
+    return "-";
+}
+
+function getDateOnly(dateValue) {
+    if (!dateValue || dateValue === "-") return null;
+    try {
+        let dateObj = new Date(dateValue);
+        if (isNaN(dateObj.getTime())) return null;
+        let year = dateObj.getFullYear();
+        let month = dateObj.getMonth();
+        let day = dateObj.getDate();
+        return { year, month, day };
+    } catch(e) {
+        return null;
+    }
+}
+
+function applyFiltersAndRender() {
+    if (!rawData.length) return;
+    const filterDiri = document.getElementById("filterDiriDate").value;
+    const filterAlat = document.getElementById("filterAlatDate").value;
+    
+    let diriFiltered = rawData;
+    if (filterDiri) {
+        let targetDate = new Date(filterDiri);
+        let targetYear = targetDate.getFullYear();
+        let targetMonth = targetDate.getMonth();
+        let targetDay = targetDate.getDate();
+        diriFiltered = rawData.filter(row => {
+            let tglRaw = findSimple(row, ["Timestamp","Tanggal/Jam","created_at","date","Waktu"]);
+            let dateObj = getDateOnly(tglRaw);
+            if (!dateObj) return false;
+            return dateObj.year === targetYear && dateObj.month === targetMonth && dateObj.day === targetDay;
+        });
+        updateDebug(`Filter Diri: ${diriFiltered.length} data dari ${rawData.length} total (tanggal target: ${filterDiri})`);
+    }
+    
+    let alatFiltered = rawData;
+    if (filterAlat) {
+        let targetDate = new Date(filterAlat);
+        let targetYear = targetDate.getFullYear();
+        let targetMonth = targetDate.getMonth();
+        let targetDay = targetDate.getDate();
+        alatFiltered = rawData.filter(row => {
+            let tglRaw = findSimple(row, ["Timestamp","Tanggal/Jam","created_at","date","Waktu"]);
+            let dateObj = getDateOnly(tglRaw);
+            if (!dateObj) return false;
+            return dateObj.year === targetYear && dateObj.month === targetMonth && dateObj.day === targetDay;
+        });
+        updateDebug(`Filter Alat: ${alatFiltered.length} data dari ${rawData.length} total (tanggal target: ${filterAlat})`);
+    }
+    
+    renderTables(diriFiltered, alatFiltered);
+}
+
+// ======================================================
+// PERBAIKAN: Fungsi renderTables sekarang mengambil satuan dari data sheet, bukan dari pilihan user
+// ======================================================
+function renderTables(diriData, alatData) {
+    const diriCols = ["No","Tanggal/Jam","Nama Petugas","NIM","Jenis Kelamin","Tanggal Lahir"];
+    const alatCols = ["No","Tanggal/Jam","Nama Alat","Satuan","Merek Alat","Tipe Alat","Nomor Seri","Tahun Produksi","Lokasi Alat","Hasil Pengukuran","Suhu Ruang (C)","Kelembapan Ruang (%)"];
+    
+    const colMap = {
+        "Tanggal/Jam": ["Timestamp","Tanggal/Jam","created_at","date","Waktu"],
+        "Nama Petugas": ["Nama","Nama Petugas","Officer"],
+        "NIM": ["NIM","NIM Petugas","ID"],
+        "Jenis Kelamin": ["Jenis Kelamin","jk","Gender"],
+        "Tanggal Lahir": ["Tanggal Lahir","tgl_lahir","BirthDate"],
+        "Nama Alat": ["Nama Alat","Alat","Device"],
+        "Satuan": ["Satuan","Unit"],
+        "Merek Alat": ["Merek Alat","Merek","Brand"],
+        "Tipe Alat": ["Tipe Alat","Tipe","Type"],
+        "Nomor Seri": ["Nomor Seri","Serial","SN"],
+        "Tahun Produksi": ["Tahun Produksi","Tahun","Year"],
+        "Lokasi Alat": ["Lokasi Alat","Lokasi","Location"],
+        "Hasil Pengukuran": ["Hasil Pengukuran","Hasil","Measurement"]
+    };
+    
+    let dh = document.getElementById("dataDiriHeader");
+    let db = document.getElementById("dataDiriBody");
+    let ah = document.getElementById("dataAlatHeader");
+    let ab = document.getElementById("dataAlatBody");
+    if (!dh || !db || !ah || !ab) return;
+    
+    dh.innerHTML = `<tr>${diriCols.map(c=>`<th>${c}</th>`).join('')}</tr>`;
+    ah.innerHTML = `<tr>${alatCols.map(c=>`<th>${c}</th>`).join('')}</tr>`;
+    db.innerHTML = "";
+    ab.innerHTML = "";
+    
+    // Render data diri (tanpa perubahan)
+    for (let i=0; i<diriData.length; i++) {
+        let row = diriData[i];
+        let tr = document.createElement("tr");
+        tr.appendChild(td(i+1));
+        for (let col of diriCols.slice(1)) {
+            let val = findSimple(row, colMap[col] || [col]);
+            if (col === "Tanggal/Jam") val = formatDateTime(val);
+            else if (col === "Tanggal Lahir") {
+                val = cleanText(val);
+                val = formatDateOnly(val);
+            }
+            if (val === undefined || val === null) val = "-";
+            tr.appendChild(td(val));
+        }
+        db.appendChild(tr);
+    }
+    
+    // Render data alat dengan mengambil satuan dari data sheet
+    let allData = rawData;
+    for (let i=0; i<alatData.length; i++) {
+        let row = alatData[i];
+        let tr = document.createElement("tr");
+        tr.appendChild(td(i+1));
+        let tglRaw = findSimple(row, colMap["Tanggal/Jam"]);
+        tr.appendChild(td(formatDateTime(tglRaw)));
+        let namaAlat = findSimple(row, colMap["Nama Alat"]);
+        tr.appendChild(td(namaAlat));
+        
+        // --- PERBAIKAN: Ambil satuan dari data sheet, bukan dari getStoredSatuanForAlat ---
+        let satuan = findSimple(row, colMap["Satuan"]);
+        // Jika tidak ada kolom satuan atau kosong, coba tebak dari nama alat
+        if (satuan === "-" || satuan === "") {
+            let alatLower = String(namaAlat).toLowerCase();
+            if (alatLower.includes("tensi")) satuan = "mmHg";
+            else if (alatLower.includes("nebulizer")) satuan = "kPa";
+            else if (alatLower.includes("suction")) satuan = currentSatuanAlat; // fallback ke satuan pilihan saat ini (hanya untuk suction)
+            else satuan = "-";
+        }
+        tr.appendChild(td(satuan));
+        
+        let merek = findSimple(row, colMap["Merek Alat"]);
+        tr.appendChild(td(merek));
+        let tipe = findSimple(row, colMap["Tipe Alat"]);
+        tr.appendChild(td(tipe));
+        let seri = findSimple(row, colMap["Nomor Seri"]);
+        tr.appendChild(td(seri));
+        let tahun = findSimple(row, colMap["Tahun Produksi"]);
+        tr.appendChild(td(tahun));
+        let lokasi = findSimple(row, colMap["Lokasi Alat"]);
+        lokasi = cleanText(lokasi);
+        tr.appendChild(td(lokasi));
+        let hasil = findSimple(row, colMap["Hasil Pengukuran"]);
+        let hasilDisplay = hasil;
+        if (hasil !== "-" && !isNaN(parseFloat(hasil))) {
+            hasilDisplay = parseFloat(hasil).toFixed(1) + " " + satuan;
+        }
+        tr.appendChild(td(hasilDisplay));
+        let suhuVal = getTemperatureFromRow(row, allData);
+        let humVal = getHumidityFromRow(row, allData);
+        tr.appendChild(td(suhuVal));
+        tr.appendChild(td(humVal));
+        ab.appendChild(tr);
+    }
+    
+    function td(txt) { let d=document.createElement("td"); d.textContent=txt; return d; }
+}
+
+function formatDateOnly(value) {
+    if (!value) return "-";
+    try {
+        let d = new Date(value);
+        if (!isNaN(d.getTime())) {
+            return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
+        }
+    } catch(e) {}
+    let parts = String(value).split('T');
+    return parts[0];
+}
+
+async function fetchGSData(alat) {
+    try {
+        let res = await fetch(GS_URLS[alat]);
+        let data = await res.json();
+        rawData = Array.isArray(data) ? data : [];
+        if (rawData.length > 0) {
+            console.log("Nama kolom dari sheet:", Object.keys(rawData[0]));
+            updateDebug(`Data dimuat: ${rawData.length} baris. Kolom: ${Object.keys(rawData[0]).join(', ')}`);
+            cachedTempKey = null;
+            cachedHumKey = null;
+            getTemperatureFromRow(rawData[0], rawData);
+        } else {
+            updateDebug("Tidak ada data dari Google Sheet");
+        }
+        applyFiltersAndRender();
+    } catch(e) {
+        console.error(e);
+        updateDebug("Error loading data: " + e.message);
+        document.getElementById("dataDiriBody").innerHTML = `<tr><td colspan="6">Error loading data</td></tr>`;
+        document.getElementById("dataAlatBody").innerHTML = `<tr><td colspan="12">Error loading data</td></tr>`;
+    }
+}
+
+function exportToExcel() {
+    let diriRows = document.querySelectorAll("#dataDiriBody tr");
+    let alatRows = document.querySelectorAll("#dataAlatBody tr");
+    let diriHeaders = ["No","Tanggal/Jam","Nama Petugas","NIM","Jenis Kelamin","Tanggal Lahir"];
+    let alatHeaders = ["No","Tanggal/Jam","Nama Alat","Satuan","Merek Alat","Tipe Alat","Nomor Seri","Tahun Produksi","Lokasi Alat","Hasil Pengukuran","Suhu Ruang (C)","Kelembapan Ruang (%)"];
+    let diriData = [diriHeaders];
+    diriRows.forEach(r => { let row=[]; r.querySelectorAll("td").forEach(td=>row.push(td.textContent)); if(row.length) diriData.push(row); });
+    let alatData = [alatHeaders];
+    alatRows.forEach(r => { let row=[]; r.querySelectorAll("td").forEach(td=>row.push(td.textContent)); if(row.length) alatData.push(row); });
+    let wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(diriData), "Data Diri");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(alatData), "Data Alat");
+    XLSX.writeFile(wb, `Data_Monitoring_${currentMonitoringAlat || "All"}_${new Date().toISOString().slice(0,19)}.xlsx`);
+}
+
+function backToMenuFromMonitoring() {
+    clearIntervals();
+    currentMonitoringAlat = null;
+    document.getElementById("mainWrapper").classList.remove("wide");
+    showPage("menuPage");
+    renderMenuUnits();
+}
+function clearIntervals() {
+    if (cardInterval) clearInterval(cardInterval);
+    if (gsInterval) clearInterval(gsInterval);
+    cardInterval = null;
+    gsInterval = null;
+}
+function unlockBodyScroll() { document.body.style.overflow = "auto"; }
+function formatDateInput(input) {
+    let val = input.value.replace(/[^0-9/]/g, '');
+    if (val.length > 10) val = val.slice(0,10);
+    if (val.length === 2 && !val.includes('/')) val += '/';
+    else if (val.length === 5 && val.split('/').length === 2) val += '/';
+    input.value = val;
+}
+let hiddenDateInput = null;
+function initDatePicker() {
+    if (!hiddenDateInput) {
+        hiddenDateInput = document.createElement('input');
+        hiddenDateInput.type = 'date';
+        hiddenDateInput.style.display = 'none';
+        document.body.appendChild(hiddenDateInput);
+        hiddenDateInput.addEventListener('change', (e) => {
+            if (hiddenDateInput.value) {
+                let [y,m,d] = hiddenDateInput.value.split('-');
+                let tglField = document.getElementById('tglKalibrasi');
+                if (tglField) tglField.value = `${d}/${m}/${y}`;
+            }
+        });
+    }
+}
+function showCalendar() {
+    initDatePicker();
+    let tgl = document.getElementById('tglKalibrasi');
+    if (tgl && tgl.value) {
+        let parts = tgl.value.split('/');
+        if (parts.length === 3) {
+            let [d,m,y] = parts;
+            hiddenDateInput.value = `${y}-${m.padStart(2,'0')}-${d.padStart(2,'0')}`;
+        }
+    }
+    if (hiddenDateInput.showPicker) hiddenDateInput.showPicker();
+}
+
+// Event listeners
+document.getElementById("settingsBtn").onclick = () => { document.getElementById("sidebar").classList.add("show"); document.body.classList.add("sidebar-open"); };
+document.getElementById("closeSidebarBtn").onclick = () => { document.getElementById("sidebar").classList.remove("show"); document.body.classList.remove("sidebar-open"); };
+document.getElementById("sidebarOverlay").onclick = () => { document.getElementById("sidebar").classList.remove("show"); document.body.classList.remove("sidebar-open"); };
+document.getElementById("themeDark").onclick = () => { document.body.classList.remove("light"); localStorage.setItem("theme","dark"); };
+document.getElementById("themeLight").onclick = () => { document.body.classList.add("light"); localStorage.setItem("theme","light"); };
+document.getElementById("choiceSistemA").onclick = goToSistemA;
+document.getElementById("choiceSistemB").onclick = goToSistemB;
+document.getElementById("simpanDataDiri").onclick = simpanDataDiri;
+document.getElementById("simpanDataAlat").onclick = simpanDataAlat;
+document.getElementById("backFromDataDiri").onclick = backToControl;
+document.getElementById("backFromDataAlat").onclick = showDataDiri;
+document.getElementById("btnMenu").onclick = showDataDiri;
+document.getElementById("btnMonitoring").onclick = goToMonitoringByAlat;
+document.getElementById("btnResetData").onclick = resetDataManual;
+document.getElementById("btnBackChoice").onclick = backToChoice;
+document.getElementById("menuBackBtn").onclick = backToChoice;
+document.getElementById("monitoringBackBtn").onclick = backToMenuFromMonitoring;
+document.getElementById("showCalendarBtn").onclick = showCalendar;
+document.getElementById("loginBtn").onclick = login;
+document.getElementById("logoutBtn").onclick = logout;
+document.getElementById("pilihAlat").addEventListener("change", function() { updateSatuanDropdown(this.value); });
+document.getElementById("exportExcelBtn").addEventListener("click", exportToExcel);
+document.getElementById("filterDiriDate").addEventListener("change", applyFiltersAndRender);
+document.getElementById("filterAlatDate").addEventListener("change", applyFiltersAndRender);
+document.getElementById("tglLahir").addEventListener("input", e => formatDateInput(e.target));
+document.getElementById("tglKalibrasi").addEventListener("input", e => formatDateInput(e.target));
+
+window.onload = () => {
+    let savedTheme = localStorage.getItem("theme") || "dark";
+    if (savedTheme === "light") document.body.classList.add("light");
+    else document.body.classList.remove("light");
+    unlockBodyScroll();
+    initDatePicker();
+    renderMenuUnits();
+};
+</script>
+</body>
+</html>
